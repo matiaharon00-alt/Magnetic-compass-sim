@@ -1,0 +1,951 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Magnetic Compass &amp; Field Sources</title>
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+body{display:flex;flex-direction:row;height:100vh;overflow:hidden;
+  background:#0f0f1c;color:#c8dcff;font-family:'Segoe UI',Arial,sans-serif;font-size:13px}
+
+#canvas-area{flex:1;position:relative;min-width:0;overflow:hidden}
+#sim-canvas{display:block;width:100%;height:100%;cursor:crosshair}
+#sim-canvas.mode-drag{cursor:grab}
+#sim-canvas.mode-dragging{cursor:grabbing}
+
+#canvas-header{
+  position:absolute;top:0;left:0;right:0;
+  padding:8px 12px 4px;text-align:center;pointer-events:none
+}
+#canvas-header h2{
+  font-size:clamp(13px,1.8vw,19px);font-weight:600;color:#a0c4ff;letter-spacing:.03em
+}
+.hint{font-size:clamp(9px,1.1vw,11px);color:#5a6a90;margin-top:2px}
+.eqn{font-size:clamp(8px,1.0vw,11px);color:#3c5070;margin-top:2px;font-style:italic}
+
+#hud{
+  position:absolute;bottom:44px;left:10px;
+  background:#0c0e18;border:1px solid #323450;border-radius:4px;
+  padding:6px 10px;font-family:'Courier New',monospace;
+  font-size:clamp(9px,1.0vw,11px);line-height:1.85;color:#c8dcff;
+  pointer-events:none;max-width:230px
+}
+.hud-sep{border-top:1px solid #1e2536;margin:3px 0}
+.hl{color:#5a7090}.hv{color:#78b4ff}.hv2{color:#f0c040}.hv3{color:#60e080}
+
+#coord-bar{
+  position:absolute;bottom:10px;left:10px;
+  font-family:'Courier New',monospace;font-size:10px;color:#3a5068;pointer-events:none
+}
+#logo-img{
+  position:absolute;bottom:12px;left:50%;transform:translateX(-50%);
+  width:15%;height:auto;pointer-events:none;opacity:0.82
+}
+
+/* ── Panel ── */
+#panel{
+  width:300px;min-width:220px;background:#161922;
+  border-left:2px solid #2e3348;overflow-y:auto;
+  padding:10px 12px;display:flex;flex-direction:column;gap:0
+}
+.ptitle{
+  font-size:10px;font-weight:700;letter-spacing:.08em;
+  color:#4a6080;text-transform:uppercase;margin-bottom:6px
+}
+.sep{height:1px;background:#1e2536;margin:8px 0}
+
+.btn-group{display:flex;gap:4px;margin-bottom:6px}
+.sg-btn{
+  flex:1;padding:6px 4px;background:#1a2030;border:1px solid #2a3448;
+  border-radius:4px;color:#7090b0;font-size:11px;font-weight:600;cursor:pointer;
+  transition:background .15s,color .15s
+}
+.sg-btn:hover{background:#222d42;color:#a0c0e8}
+.sg-btn.active{background:#1e3070;border-color:#3a60b0;color:#78b4ff}
+
+.ctrl-btn{
+  width:100%;padding:7px 4px;margin-bottom:5px;
+  background:#1e2a46;border:1px solid #2a3a60;border-radius:4px;
+  color:#a0c0e8;font-size:12px;cursor:pointer;transition:background .15s
+}
+.ctrl-btn:hover{background:#283a60}
+.ctrl-btn.primary{background:#1a3a70;border-color:#3060a8;color:#78c0ff}
+.ctrl-btn.primary:hover{background:#1e4080}
+.ctrl-btn.active-mode{background:#0e3020;border-color:#1e7040;color:#60e090}
+.ctrl-btn.danger{background:#2e1616;border-color:#5a2222;color:#e07070}
+.ctrl-btn.danger:hover{background:#3a1a1a}
+
+.toggle-row{
+  display:flex;align-items:center;gap:7px;
+  font-size:11px;color:#7090b0;margin-bottom:5px;cursor:pointer
+}
+.toggle-row input{accent-color:#5090e0;cursor:pointer;width:13px;height:13px}
+
+.plabel{
+  font-size:10px;color:#6878a0;
+  display:flex;justify-content:space-between;margin-bottom:2px
+}
+.plabel b{color:#a0c0e8}
+input[type=range]{
+  width:100%;height:5px;accent-color:#5090e0;cursor:pointer;margin-bottom:6px
+}
+
+/* Source type tabs */
+.type-row{display:flex;gap:3px;margin-bottom:7px}
+.type-btn{
+  flex:1;padding:5px 3px;background:#141c2a;border:1px solid #242e42;
+  border-radius:4px;color:#6080a0;font-size:10px;cursor:pointer;text-align:center
+}
+.type-btn:hover{background:#1a2438;color:#90b0d0}
+.type-btn.active{background:#1e3070;border-color:#3a60b0;color:#78b4ff}
+
+.stat-box{
+  background:#0d0f18;border:1px solid #1e2a3c;border-radius:4px;
+  padding:7px 9px;font-family:'Courier New',monospace;
+  font-size:clamp(9px,1.0vw,10px);line-height:1.85;color:#c8dcff;margin-top:4px
+}
+
+/* Source params — shown/hidden by type */
+.src-param{display:none}
+.src-param.active{display:block}
+
+/* Direction selector (in/out of page for wire) */
+.dir-row{display:flex;gap:4px;margin-bottom:6px}
+.dir-btn{
+  flex:1;padding:6px 4px;background:#141c2a;border:1px solid #242e42;
+  border-radius:4px;color:#6080a0;font-size:15px;cursor:pointer;text-align:center
+}
+.dir-btn.active{background:#1e3070;border-color:#3a60b0;color:#f0e060}
+
+@media(max-width:680px){
+  body{flex-direction:column}
+  #canvas-area{height:52vh}
+  #panel{width:100%;height:48vh;border-left:none;border-top:2px solid #2e3348}
+  #logo-img{width:28%}
+}
+</style>
+</head>
+<body>
+
+<div id="canvas-area">
+  <canvas id="sim-canvas"></canvas>
+  <div id="canvas-header">
+    <h2>Magnetic Compass &amp; Field Sources</h2>
+    <div class="hint">Compass needle aligns with total B&nbsp;&nbsp;·&nbsp;&nbsp;Left-click: place source&nbsp;&nbsp;·&nbsp;&nbsp;Right-click: remove&nbsp;&nbsp;·&nbsp;&nbsp;Drag: move</div>
+    <div class="eqn">Wire: B=µ₀I/2πr &nbsp;|&nbsp; Loop: B=µ₀NIR²/2(R²+d²)^(3/2) &nbsp;|&nbsp; Solenoid: B≈µ₀nI/2·R²/(R²+d²)</div>
+  </div>
+  <div id="hud">
+    <span class="hl">B_earth: </span><span class="hv" id="h-be">20.0 µT</span>&nbsp;<span class="hl">@ </span><span class="hv" id="h-bedir">0.0°N</span><br>
+    <span class="hl">B_total: </span><span class="hv2" id="h-bt">—</span><br>
+    <span class="hl">Needle:  </span><span class="hv3" id="h-ang">0.0° (N)</span>
+    <div class="hud-sep"></div>
+    <span class="hl">Sources: </span><span class="hv" id="h-nsrc">0</span>
+  </div>
+  <div id="coord-bar">x: 0.0 cm &nbsp; y: 0.0 cm</div>
+  <img id="logo-img" src="../matimatix.png" alt="matimatix">
+</div>
+
+<div id="panel">
+
+  <!-- Earth's field -->
+  <div>
+    <div class="ptitle">Earth's Field</div>
+    <div class="plabel"><span>Magnitude</span><b id="lbl-be">20.0 µT</b></div>
+    <input type="range" id="sl-be" min="0" max="60" step="0.5" value="20">
+    <div class="plabel"><span>Direction (° from North)</span><b id="lbl-bedir">0°</b></div>
+    <input type="range" id="sl-bedir" min="-180" max="180" step="1" value="0">
+  </div>
+
+  <div class="sep"></div>
+
+  <!-- Add source -->
+  <div>
+    <div class="ptitle">Add Field Source</div>
+    <div class="type-row">
+      <div class="type-btn active" id="tb-wire" data-type="wire">⊙ Wire</div>
+      <div class="type-btn" id="tb-loop" data-type="loop">◎ Loop</div>
+      <div class="type-btn" id="tb-solenoid" data-type="solenoid">▭ Solenoid</div>
+    </div>
+
+    <!-- Wire params -->
+    <div class="src-param active" id="sp-wire">
+      <div class="plabel"><span>Current I (A)</span><b id="lbl-wi">5.0</b></div>
+      <input type="range" id="sl-wi" min="0.1" max="50" step="0.1" value="5">
+      <div class="plabel"><span>Direction</span></div>
+      <div class="dir-row">
+        <div class="dir-btn active" id="wd-out" data-dir="1">⊙ Out of page</div>
+        <div class="dir-btn" id="wd-in"  data-dir="-1">⊗ Into page</div>
+      </div>
+    </div>
+
+    <!-- Loop params -->
+    <div class="src-param" id="sp-loop">
+      <div class="plabel"><span>Current I (A)</span><b id="lbl-li">5.0</b></div>
+      <input type="range" id="sl-li" min="0.1" max="50" step="0.1" value="5">
+      <div class="plabel"><span>Turns N</span><b id="lbl-ln">10</b></div>
+      <input type="range" id="sl-ln" min="1" max="200" step="1" value="10">
+      <div class="plabel"><span>Radius R (cm)</span><b id="lbl-lr">5.0</b></div>
+      <input type="range" id="sl-lr" min="1" max="30" step="0.5" value="5">
+      <div class="plabel"><span>Current direction</span></div>
+      <div class="dir-row">
+        <div class="dir-btn active" id="ld-fwd" data-dir="1">→ Toward compass</div>
+        <div class="dir-btn" id="ld-rev" data-dir="-1">← Away from compass</div>
+      </div>
+    </div>
+
+    <!-- Solenoid params -->
+    <div class="src-param" id="sp-solenoid">
+      <div class="plabel"><span>Current I (A)</span><b id="lbl-si">5.0</b></div>
+      <input type="range" id="sl-si" min="0.1" max="50" step="0.1" value="5">
+      <div class="plabel"><span>Turns N (total)</span><b id="lbl-sn">100</b></div>
+      <input type="range" id="sl-sn" min="10" max="2000" step="10" value="100">
+      <div class="plabel"><span>Radius R (cm)</span><b id="lbl-sr">3.0</b></div>
+      <input type="range" id="sl-sr" min="0.5" max="15" step="0.5" value="3">
+      <div class="plabel"><span>Length L (cm)</span><b id="lbl-sl">20</b></div>
+      <input type="range" id="sl-sl" min="2" max="60" step="1" value="20">
+      <div class="plabel"><span>Current direction</span></div>
+      <div class="dir-row">
+        <div class="dir-btn active" id="sd-fwd" data-dir="1">→ Toward compass</div>
+        <div class="dir-btn" id="sd-rev" data-dir="-1">← Away from compass</div>
+      </div>
+    </div>
+
+    <button class="ctrl-btn primary" id="btn-place">⊕ Click canvas to place</button>
+    <button class="ctrl-btn danger" id="btn-clearall">Clear All Sources</button>
+  </div>
+
+  <div class="sep"></div>
+
+  <!-- Display toggles -->
+  <div>
+    <div class="ptitle">Display</div>
+    <label class="toggle-row"><input type="checkbox" id="chk-srcvec" checked> Show B contribution arrows</label>
+    <label class="toggle-row"><input type="checkbox" id="chk-earthvec" checked> Show Earth B arrow</label>
+    <label class="toggle-row"><input type="checkbox" id="chk-fieldgrid"> Show field grid</label>
+    <label class="toggle-row"><input type="checkbox" id="chk-animate" checked> Animate needle smoothly</label>
+  </div>
+
+  <div class="sep"></div>
+
+  <!-- Info -->
+  <div style="flex:1">
+    <div class="ptitle">Sources &amp; B at Compass</div>
+    <div class="stat-box" id="stat-box">No sources placed yet.
+
+Earth's horizontal B field
+points North by default.
+Place a source on the canvas
+to deflect the needle.</div>
+  </div>
+
+</div><!-- #panel -->
+
+<script>
+// ═══════════════════════════════════════════════════════
+//  CONSTANTS
+// ═══════════════════════════════════════════════════════
+const MU0  = 4 * Math.PI * 1e-7;
+const WORLD = 0.5;   // canvas spans ±0.5 m from compass centre
+
+function fmtB(b) {
+  const a = Math.abs(b);
+  if (a >= 1e-3) return (b*1e3).toFixed(4) + ' mT';
+  if (a >= 1e-6) return (b*1e6).toFixed(3) + ' µT';
+  if (a >= 1e-9) return (b*1e9).toFixed(3) + ' nT';
+  return b.toExponential(2) + ' T';
+}
+function fmtAngle(rad) {
+  let deg = rad * 180 / Math.PI;
+  while (deg < -180) deg += 360;
+  while (deg >  180) deg -= 360;
+  const dir = deg < -157.5 ? 'S' : deg < -112.5 ? 'SW' : deg < -67.5 ? 'W' :
+              deg < -22.5  ? 'NW': deg < 22.5   ? 'N' : deg < 67.5  ? 'NE':
+              deg < 112.5  ? 'E' : deg < 157.5  ? 'SE': 'S';
+  return deg.toFixed(1) + '° (' + dir + ')';
+}
+
+// ═══════════════════════════════════════════════════════
+//  STATE
+// ═══════════════════════════════════════════════════════
+const S = {
+  // Earth field
+  B_earth: 20e-6,
+  B_earth_dir: 0,   // radians from North, clockwise
+
+  // Sources
+  sources: [],
+  nextId: 1,
+
+  // New source params
+  srcType: 'wire',
+  wireI: 5, wireDir: 1,
+  loopI: 5, loopN: 10, loopR: 0.05, loopDir: 1,
+  solI: 5, solN: 100, solR: 0.03, solL: 0.20, solDir: 1,
+
+  // Interaction
+  placing: false,
+  dragging: null,
+  selectedId: null,
+  mouseXw: 0, mouseYw: 0,
+
+  // Needle animation
+  needleAngle: 0,    // current displayed angle (radians from North, clockwise = East)
+  targetAngle: 0,
+
+  // Display
+  showSrcVec: true,
+  showEarthVec: true,
+  showFieldGrid: false,
+  animateNeedle: true,
+};
+
+// ═══════════════════════════════════════════════════════
+//  PHYSICS
+// ═══════════════════════════════════════════════════════
+// Coordinate system: x = East, y = North (right-hand)
+// Angle from North clockwise = atan2(Bx, By) in right-hand sense
+
+function earthB() {
+  // Earth B in (east, north) components
+  const d = S.B_earth_dir;  // radians from North, clockwise
+  return { bx: S.B_earth * Math.sin(d), by: S.B_earth * Math.cos(d) };
+}
+
+function bFromSource(src) {
+  // Returns {bx, by} at compass origin (0,0)
+  const wx = src.x, wy = src.y;
+
+  if (src.type === 'wire') {
+    // Wire perpendicular to page at (wx,wy), current I (+ = out of page = +z)
+    const dx = -wx, dy = -wy;   // from wire to compass
+    const r2 = dx*dx + dy*dy;
+    if (r2 < 1e-6) return { bx: 0, by: 0 };
+    // B = µ₀I/(2πr²) · (ẑ × r̂) rotated:  (0,0,1)×(dx,dy,0) = (-dy,dx,0)
+    const bx = MU0 * src.I / (2*Math.PI) * (-dy) / r2;
+    const by = MU0 * src.I / (2*Math.PI) * ( dx) / r2;
+    return { bx, by };
+  }
+
+  if (src.type === 'loop') {
+    // Circular loop, axis points from loop toward compass (or away, per sign)
+    // On-axis field at distance d: B = µ₀NIR²/(2(R²+d²)^1.5)
+    const d = Math.sqrt(wx*wx + wy*wy);
+    if (d < 0.005) return { bx: 0, by: 0 };
+    const R = src.R, N = src.N;
+    const B = MU0 * N * src.I * R*R / (2 * Math.pow(R*R + d*d, 1.5));
+    // Direction: axis from loop toward compass = (-wx/d, -wy/d), scaled by sign of I
+    return { bx: B * (-wx / d), by: B * (-wy / d) };
+  }
+
+  if (src.type === 'solenoid') {
+    // Solenoid end faces compass. Approximate field on axis at distance d from end:
+    // B_end ≈ µ₀nI/2 * R²/(R²+d²)   where n = N/L
+    const d = Math.sqrt(wx*wx + wy*wy);
+    if (d < 0.005) return { bx: 0, by: 0 };
+    const n = src.N / src.L;
+    const R = src.R;
+    const B = MU0 * n * src.I / 2 * R*R / (R*R + d*d);
+    return { bx: B * (-wx / d), by: B * (-wy / d) };
+  }
+
+  return { bx: 0, by: 0 };
+}
+
+function totalB() {
+  const eb = earthB();
+  let bx = eb.bx, by = eb.by;
+  for (const src of S.sources) {
+    const b = bFromSource(src);
+    bx += b.bx; by += b.by;
+  }
+  return { bx, by, mag: Math.hypot(bx, by) };
+}
+
+// ═══════════════════════════════════════════════════════
+//  CANVAS
+// ═══════════════════════════════════════════════════════
+const canvas = document.getElementById('sim-canvas');
+const ctx    = canvas.getContext('2d');
+
+function resize() {
+  const a = document.getElementById('canvas-area');
+  canvas.width  = a.clientWidth;
+  canvas.height = a.clientHeight;
+}
+window.addEventListener('resize', resize); resize();
+
+function scale()  { return Math.min(canvas.width, canvas.height) / (2 * WORLD); }
+function w2sx(wx) { return canvas.width  / 2 + wx * scale(); }
+function w2sy(wy) { return canvas.height / 2 - wy * scale(); }
+function s2wx(sx) { return (sx - canvas.width  / 2) / scale(); }
+function s2wy(sy) { return (canvas.height / 2 - sy) / scale(); }
+
+// ═══════════════════════════════════════════════════════
+//  DRAW HELPERS
+// ═══════════════════════════════════════════════════════
+function drawArrow(x1,y1,x2,y2,color,lw,hs) {
+  const dx=x2-x1,dy=y2-y1,len=Math.hypot(dx,dy);
+  if (len<3) return;
+  const ux=dx/len,uy=dy/len; hs=hs||9;
+  ctx.save();
+  ctx.strokeStyle=color; ctx.fillStyle=color; ctx.lineWidth=lw||2; ctx.lineCap='round';
+  ctx.beginPath(); ctx.moveTo(x1,y1); ctx.lineTo(x2-ux*hs*0.7,y2-uy*hs*0.7); ctx.stroke();
+  ctx.beginPath();
+  ctx.moveTo(x2,y2);
+  ctx.lineTo(x2-ux*hs+uy*hs*.38,y2-uy*hs-ux*hs*.38);
+  ctx.lineTo(x2-ux*hs-uy*hs*.38,y2-uy*hs+ux*hs*.38);
+  ctx.closePath(); ctx.fill();
+  ctx.restore();
+}
+
+function drawGrid() {
+  const W=canvas.width, H=canvas.height;
+  ctx.save();
+  // Sub-grid 5 cm
+  ctx.strokeStyle='#12152280'; ctx.lineWidth=0.5;
+  for (let wx=-WORLD;wx<=WORLD;wx+=0.05) {
+    const x=w2sx(wx);
+    ctx.beginPath(); ctx.moveTo(x,0); ctx.lineTo(x,H); ctx.stroke();
+  }
+  for (let wy=-WORLD;wy<=WORLD;wy+=0.05) {
+    const y=w2sy(wy);
+    ctx.beginPath(); ctx.moveTo(0,y); ctx.lineTo(W,y); ctx.stroke();
+  }
+  // Main grid 10 cm
+  ctx.strokeStyle='#1a1e30'; ctx.lineWidth=1;
+  for (let wx=-WORLD;wx<=WORLD;wx+=0.1) {
+    const x=w2sx(wx);
+    ctx.beginPath(); ctx.moveTo(x,0); ctx.lineTo(x,H); ctx.stroke();
+  }
+  for (let wy=-WORLD;wy<=WORLD;wy+=0.1) {
+    const y=w2sy(wy);
+    ctx.beginPath(); ctx.moveTo(0,y); ctx.lineTo(W,y); ctx.stroke();
+  }
+  // Axes
+  ctx.strokeStyle='#20263a'; ctx.lineWidth=1.5;
+  const ox=w2sx(0), oy=w2sy(0);
+  ctx.beginPath(); ctx.moveTo(ox,0); ctx.lineTo(ox,H); ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(0,oy); ctx.lineTo(W,oy); ctx.stroke();
+  // Axis labels
+  ctx.fillStyle='#374060'; ctx.font='9px Segoe UI'; ctx.textAlign='center';
+  for (let wx=-WORLD;wx<=WORLD+0.01;wx+=0.1) {
+    if (Math.abs(wx)<0.005) continue;
+    const x=w2sx(wx);
+    if (x<20||x>W-20) continue;
+    ctx.textBaseline='top';
+    ctx.fillText(Math.round(wx*100)+'cm',x,oy+4);
+  }
+  ctx.textAlign='right';
+  for (let wy=-WORLD;wy<=WORLD+0.01;wy+=0.1) {
+    if (Math.abs(wy)<0.005) continue;
+    const y=w2sy(wy);
+    if (y<14||y>H-14) continue;
+    ctx.textBaseline='middle';
+    ctx.fillText(Math.round(wy*100)+'cm',ox-5,y);
+  }
+  // Cardinal labels
+  ctx.fillStyle='#4a5878'; ctx.font='bold 11px Segoe UI'; ctx.textAlign='center';
+  ctx.textBaseline='top';    ctx.fillText('N',ox,4);
+  ctx.textBaseline='bottom'; ctx.fillText('S',ox,H-2);
+  ctx.textAlign='left'; ctx.textBaseline='middle';  ctx.fillText('E',W-4,oy);
+  ctx.textAlign='right';                             ctx.fillText('W',4,oy);
+  ctx.restore();
+}
+
+function drawCompass() {
+  const cx=w2sx(0), cy=w2sy(0);
+  const sc=scale();
+  const CR=Math.min(sc*0.12, 55); // compass visual radius
+
+  // Outer ring
+  ctx.save();
+  const ringGrad=ctx.createRadialGradient(cx,cy,CR*0.85,cx,cy,CR*1.12);
+  ringGrad.addColorStop(0,'#1e2640'); ringGrad.addColorStop(1,'#0c0e18');
+  ctx.beginPath(); ctx.arc(cx,cy,CR*1.12,0,Math.PI*2);
+  ctx.fillStyle=ringGrad; ctx.fill();
+  ctx.strokeStyle='#3a4868'; ctx.lineWidth=2; ctx.stroke();
+
+  // Degree marks
+  ctx.fillStyle='#3a5070'; ctx.font=`${Math.max(7,CR*0.16)}px Segoe UI`;
+  for (let d=0;d<360;d+=10) {
+    const ang=d*Math.PI/180;
+    const len=(d%30===0)?CR*0.14:CR*0.07;
+    const r0=CR*0.88, r1=r0-len;
+    ctx.beginPath();
+    ctx.moveTo(cx+Math.sin(ang)*r0,cy-Math.cos(ang)*r0);
+    ctx.lineTo(cx+Math.sin(ang)*r1,cy-Math.cos(ang)*r1);
+    ctx.strokeStyle='#3a5070'; ctx.lineWidth=d%30===0?1.5:0.8; ctx.stroke();
+    if (d%30===0) {
+      const rl=r0-len-CR*0.12;
+      ctx.fillStyle='#4a6080'; ctx.textAlign='center'; ctx.textBaseline='middle';
+      ctx.fillText(d,cx+Math.sin(ang)*rl,cy-Math.cos(ang)*rl);
+    }
+  }
+  // NSEW labels
+  const lbR=CR*0.72;
+  ctx.font=`bold ${Math.max(9,CR*0.22)}px Segoe UI`;
+  ctx.textAlign='center'; ctx.textBaseline='middle';
+  [['N',0,'#e06060'],['E',90,'#c8dcff'],['S',180,'#a0b8d8'],['W',270,'#c8dcff']].forEach(([l,d,c])=>{
+    const a=d*Math.PI/180;
+    ctx.fillStyle=c;
+    ctx.fillText(l,cx+Math.sin(a)*lbR,cy-Math.cos(a)*lbR);
+  });
+
+  // Inner circle (compass face)
+  const faceGrad=ctx.createRadialGradient(cx-CR*0.15,cy-CR*0.15,CR*0.1,cx,cy,CR*0.82);
+  faceGrad.addColorStop(0,'#1c2038'); faceGrad.addColorStop(1,'#0e1020');
+  ctx.beginPath(); ctx.arc(cx,cy,CR*0.82,0,Math.PI*2);
+  ctx.fillStyle=faceGrad; ctx.fill();
+  ctx.strokeStyle='#2a3450'; ctx.lineWidth=1; ctx.stroke();
+
+  // Needle
+  const ang=S.needleAngle;  // radians, 0=North, clockwise
+  const NL=CR*0.72;
+  const nx=Math.sin(ang), ny=-Math.cos(ang);  // screen direction (y flipped)
+
+  ctx.save();
+  ctx.shadowColor='rgba(0,0,0,0.5)'; ctx.shadowBlur=6;
+  // Red (N) half
+  ctx.beginPath();
+  ctx.moveTo(cx-nx*6, cy-ny*6);
+  ctx.lineTo(cx+ny*CR*0.08, cy-nx*CR*0.08);
+  ctx.lineTo(cx+nx*NL, cy+ny*NL);
+  ctx.lineTo(cx-ny*CR*0.08, cy+nx*CR*0.08);
+  ctx.closePath();
+  const rg=ctx.createLinearGradient(cx-nx*6,cy-ny*6,cx+nx*NL,cy+ny*NL);
+  rg.addColorStop(0,'#c03030'); rg.addColorStop(1,'#ff6060');
+  ctx.fillStyle=rg; ctx.fill();
+  ctx.strokeStyle='#801818'; ctx.lineWidth=1; ctx.stroke();
+  // Blue (S) half
+  ctx.beginPath();
+  ctx.moveTo(cx-nx*6, cy-ny*6);
+  ctx.lineTo(cx+ny*CR*0.08, cy-nx*CR*0.08);
+  ctx.lineTo(cx-nx*NL, cy-ny*NL);
+  ctx.lineTo(cx-ny*CR*0.08, cy+nx*CR*0.08);
+  ctx.closePath();
+  const bg=ctx.createLinearGradient(cx-nx*6,cy-ny*6,cx-nx*NL,cy-ny*NL);
+  bg.addColorStop(0,'#2040b0'); bg.addColorStop(1,'#5080e0');
+  ctx.fillStyle=bg; ctx.fill();
+  ctx.strokeStyle='#102068'; ctx.lineWidth=1; ctx.stroke();
+  ctx.restore();
+
+  // Pivot pin
+  ctx.beginPath(); ctx.arc(cx,cy,CR*0.06,0,Math.PI*2);
+  ctx.fillStyle='#c8c8c8'; ctx.fill();
+  ctx.strokeStyle='#606060'; ctx.lineWidth=1; ctx.stroke();
+  ctx.restore();
+}
+
+// Source-specific drawing
+function drawWireSource(src) {
+  const px=w2sx(src.x), py=w2sy(src.y);
+  const isOut = src.I > 0;
+  const r = 14;
+  ctx.save();
+  // Glow
+  const g=ctx.createRadialGradient(px,py,r,px,py,r+12);
+  g.addColorStop(0,isOut?'rgba(255,220,60,0.3)':'rgba(60,100,220,0.3)');
+  g.addColorStop(1,'rgba(0,0,0,0)');
+  ctx.beginPath(); ctx.arc(px,py,r+12,0,Math.PI*2); ctx.fillStyle=g; ctx.fill();
+  // Circle
+  ctx.beginPath(); ctx.arc(px,py,r,0,Math.PI*2);
+  ctx.fillStyle=isOut?'#2a2010':'#101828';
+  ctx.fill(); ctx.strokeStyle=isOut?'#c0902a':'#3060a8'; ctx.lineWidth=2; ctx.stroke();
+  // Dot or cross
+  ctx.fillStyle=isOut?'#f0d040':'#5080d0';
+  if (isOut) {
+    ctx.beginPath(); ctx.arc(px,py,4,0,Math.PI*2); ctx.fill();
+  } else {
+    ctx.lineWidth=2.5; ctx.strokeStyle='#5080d0'; ctx.lineCap='round';
+    ctx.beginPath(); ctx.moveTo(px-6,py-6); ctx.lineTo(px+6,py+6); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(px+6,py-6); ctx.lineTo(px-6,py+6); ctx.stroke();
+  }
+  // Label
+  ctx.fillStyle='#8090b0'; ctx.font='9px Segoe UI'; ctx.textAlign='center'; ctx.textBaseline='top';
+  ctx.fillText(Math.abs(src.I).toFixed(1)+'A',px,py+r+4);
+  ctx.restore();
+}
+
+function drawLoopSource(src) {
+  const px=w2sx(src.x), py=w2sy(src.y);
+  const sc=scale();
+  const R=Math.max(10, src.R*sc);
+  // Draw oval (circle in 2D representing a 3D loop)
+  ctx.save();
+  ctx.strokeStyle='#40a870'; ctx.lineWidth=2;
+  ctx.beginPath(); ctx.ellipse(px,py,R,R*0.42,0,0,Math.PI*2); ctx.stroke();
+  ctx.strokeStyle='#208050'; ctx.lineWidth=1;
+  ctx.beginPath(); ctx.ellipse(px,py,R,R*0.42,0,0,Math.PI,true); ctx.stroke();
+  // Arrow on loop indicating current direction
+  const ax=px+R, ay=py;
+  const dir=src.I>0?1:-1;
+  ctx.fillStyle='#40a870';
+  ctx.beginPath();
+  ctx.moveTo(ax,ay-6*dir);
+  ctx.lineTo(ax+5,ay+4*dir);
+  ctx.lineTo(ax-5,ay+4*dir);
+  ctx.closePath(); ctx.fill();
+  // Axis arrow from loop toward compass (if showing src vec)
+  const d=Math.hypot(src.x,src.y);
+  if (d>0.01 && S.showSrcVec) {
+    const ux=-src.x/d, uy=-src.y/d;
+    const start=R*1.1;
+    const end=start+Math.min(40,d*sc*0.4);
+    drawArrow(px+ux*sc*0,py-uy*sc*0,px+ux*end,py-uy*end,'#30e08080',1.5,7);
+  }
+  ctx.fillStyle='#50c890'; ctx.font='9px Segoe UI'; ctx.textAlign='center'; ctx.textBaseline='top';
+  ctx.fillText('N='+src.N+' I='+Math.abs(src.I).toFixed(1)+'A',px,py+R*0.5+5);
+  ctx.restore();
+}
+
+function drawSolenoidSource(src) {
+  const px=w2sx(src.x), py=w2sy(src.y);
+  const sc=scale();
+  // Draw as rectangle representing solenoid body
+  const L=Math.max(20, src.L*sc*0.7);
+  const R=Math.max(6,  src.R*sc*1.2);
+  // Axis direction from solenoid toward compass
+  const d=Math.hypot(src.x,src.y);
+  const ux = d>0.01 ? -src.x/d : 1;
+  const uy = d>0.01 ? -src.y/d : 0;
+  ctx.save();
+  ctx.translate(px,py);
+  const axAng=Math.atan2(-uy,ux);  // screen angle (y flipped)
+  ctx.rotate(axAng);
+  // Body
+  ctx.fillStyle='#1a2038'; ctx.strokeStyle='#4060a0'; ctx.lineWidth=1.5;
+  ctx.beginPath(); ctx.roundRect(-L/2,-R,L,R*2,3); ctx.fill(); ctx.stroke();
+  // Coil lines
+  ctx.strokeStyle='#3050a0'; ctx.lineWidth=1;
+  const nLines=Math.min(12, Math.floor(src.N/8)+2);
+  for (let i=0;i<nLines;i++) {
+    const x=-L/2+L*(i+0.5)/nLines;
+    ctx.beginPath(); ctx.moveTo(x,-R); ctx.lineTo(x,R); ctx.stroke();
+  }
+  // B field arrow exiting toward compass
+  const bDir = src.I > 0 ? 1 : -1;
+  ctx.strokeStyle='#6090e0'; ctx.fillStyle='#6090e0'; ctx.lineWidth=2;
+  const tipX=L/2*bDir+20, tipY=0;
+  drawArrow(L/2*bDir, 0, tipX+bDir*10, 0, '#6090e0', 2, 8);
+  ctx.restore();
+  // N,S label on ends
+  ctx.fillStyle='#e06060'; ctx.font='bold 10px Segoe UI'; ctx.textAlign='center'; ctx.textBaseline='middle';
+  const NX=px+ux*L/2, NY=py-uy*L/2;
+  ctx.fillText(src.I>0?'N':'S', NX+ux*14, NY-uy*14);
+  ctx.fillStyle='#5080d0';
+  ctx.fillText(src.I>0?'S':'N', px-ux*L/2-ux*14, py+uy*L/2+uy*14);
+  ctx.fillStyle='#7090c0'; ctx.font='8px Segoe UI';
+  ctx.fillText('n='+Math.round(src.N/src.L)+'/m',px,py+R+14);
+}
+
+function drawEarthArrow() {
+  if (!S.showEarthVec) return;
+  const cx=w2sx(0), cy=w2sy(0);
+  const sc=scale();
+  const len=Math.min(sc*0.25, 80);
+  const d=S.B_earth_dir;
+  const ux=Math.sin(d), uy=-Math.cos(d);  // screen y flipped
+  ctx.save();
+  ctx.globalAlpha=0.55;
+  drawArrow(cx-ux*len*0.4, cy-uy*len*0.4, cx+ux*len*0.6, cy+uy*len*0.6,'#38b040',2,10);
+  ctx.fillStyle='#38b040'; ctx.font='10px Segoe UI'; ctx.textAlign='center'; ctx.textBaseline='bottom';
+  ctx.fillText('B_earth', cx+ux*len*0.7, cy+uy*len*0.7-8);
+  ctx.restore();
+}
+
+function drawSourceVectors() {
+  if (!S.showSrcVec) return;
+  const cx=w2sx(0), cy=w2sy(0);
+  const sc=scale();
+  // Scale: find max contribution
+  let maxB=1e-30;
+  for (const src of S.sources) { const b=bFromSource(src); maxB=Math.max(maxB,Math.hypot(b.bx,b.by)); }
+  const eb=earthB();
+  maxB=Math.max(maxB, Math.hypot(eb.bx,eb.by));
+  const LEN=60;
+  const bsc=LEN/maxB;
+  for (const src of S.sources) {
+    const b=bFromSource(src);
+    const mag=Math.hypot(b.bx,b.by);
+    if (mag<1e-30) continue;
+    const len=Math.min(LEN, Math.log10(mag/maxB+1)*LEN/Math.log10(2));
+    drawArrow(cx, cy, cx+b.bx/mag*len, cy-b.by/mag*len,'#e09030a0',1.5,7);
+  }
+}
+
+function drawFieldGrid() {
+  if (!S.showFieldGrid || S.sources.length===0) return;
+  const W=canvas.width, H=canvas.height;
+  const nC=18, nR=14;
+  const sc=scale();
+  const pts=[];
+  let logMin=Infinity, logMax=-Infinity;
+  for (let r=0;r<nR;r++) {
+    for (let c=0;c<nC;c++) {
+      const sx=W*(c+0.5)/nC, sy=H*(r+0.5)/nR;
+      const wx=s2wx(sx), wy=s2wy(sy);
+      // Skip if inside compass
+      if (Math.hypot(wx,wy)<0.08) continue;
+      const eb=earthB();
+      let bx=eb.bx, by=eb.by;
+      for (const src of S.sources) { const b=bFromSource(src); bx+=b.bx; by+=b.by; }
+      const mag=Math.hypot(bx,by);
+      if (mag>1e-20) { logMin=Math.min(logMin,Math.log10(mag)); logMax=Math.max(logMax,Math.log10(mag)); }
+      pts.push({sx,sy,bx,by,mag});
+    }
+  }
+  const AL=Math.min(W/nC,H/nR)*0.42;
+  for (const p of pts) {
+    if (p.mag<1e-20) continue;
+    let tooClose=false;
+    for (const src of S.sources) { if (Math.hypot(p.sx-w2sx(src.x),p.sy-w2sy(src.y))<20){tooClose=true;break;} }
+    if (tooClose) continue;
+    const ux=p.bx/p.mag, uy=-p.by/p.mag;
+    const lm=Math.log10(p.mag);
+    const t=Math.max(0.2,Math.min(1,(lm-logMin)/(Math.max(logMax-logMin,1))*0.8+0.2));
+    const len=AL*t;
+    drawArrow(p.sx-ux*len*0.4,p.sy-uy*len*0.4,p.sx+ux*len*0.6,p.sy+uy*len*0.6,'#4da8b4a0',1,AL*0.25);
+  }
+}
+
+function drawSource(src) {
+  if (src.type==='wire')     drawWireSource(src);
+  if (src.type==='loop')     drawLoopSource(src);
+  if (src.type==='solenoid') drawSolenoidSource(src);
+  // Hover/selected ring
+  if (S.selectedId===src.id) {
+    ctx.save();
+    ctx.beginPath(); ctx.arc(w2sx(src.x),w2sy(src.y),22,0,Math.PI*2);
+    ctx.strokeStyle='#ffe060'; ctx.lineWidth=2; ctx.stroke();
+    ctx.restore();
+  }
+}
+
+// ═══════════════════════════════════════════════════════
+//  MAIN LOOP
+// ═══════════════════════════════════════════════════════
+let lastTs=0;
+function loop(ts) {
+  const dt=Math.min((ts-lastTs)/1000, 0.05); lastTs=ts;
+  const W=canvas.width, H=canvas.height;
+  ctx.fillStyle='#0f0f1c'; ctx.fillRect(0,0,W,H);
+
+  drawGrid();
+  drawFieldGrid();
+  drawEarthArrow();
+  drawSourceVectors();
+  for (const src of S.sources) drawSource(src);
+  drawCompass();
+
+  // Update needle
+  const {bx,by,mag}=totalB();
+  S.targetAngle = Math.atan2(bx,by);  // angle from North clockwise (standard bearing)
+  if (S.animateNeedle && dt>0) {
+    let diff=S.targetAngle-S.needleAngle;
+    while(diff> Math.PI) diff-=2*Math.PI;
+    while(diff<-Math.PI) diff+=2*Math.PI;
+    S.needleAngle+=diff*Math.min(1,dt*8);
+  } else {
+    S.needleAngle=S.targetAngle;
+  }
+
+  updateHUD(bx,by,mag);
+  requestAnimationFrame(loop);
+}
+requestAnimationFrame(ts=>{lastTs=ts;requestAnimationFrame(loop);});
+
+// ═══════════════════════════════════════════════════════
+//  HUD
+// ═══════════════════════════════════════════════════════
+function updateHUD(bx,by,mag) {
+  document.getElementById('h-be').textContent    = (S.B_earth*1e6).toFixed(1)+' µT';
+  document.getElementById('h-bedir').textContent = (S.B_earth_dir*180/Math.PI).toFixed(1)+'°';
+  document.getElementById('h-bt').textContent    = fmtB(mag);
+  document.getElementById('h-ang').textContent   = fmtAngle(S.needleAngle);
+  document.getElementById('h-nsrc').textContent  = S.sources.length;
+
+  // Stats box
+  const box=document.getElementById('stat-box');
+  if (S.sources.length===0) {
+    box.textContent='No sources placed yet.\n\nEarth\'s horizontal B field\npoints North by default.\nPlace a source on the canvas\nto deflect the needle.';
+    return;
+  }
+  let lines=[];
+  for (let i=0;i<S.sources.length;i++) {
+    const src=S.sources[i];
+    const b=bFromSource(src);
+    const bmag=Math.hypot(b.bx,b.by);
+    const typeLabel={'wire':'Wire','loop':'Loop','solenoid':'Solenoid'}[src.type];
+    lines.push(`[${i+1}] ${typeLabel} I=${src.I.toFixed(1)}A`);
+    lines.push(`  @ (${(src.x*100).toFixed(1)}cm, ${(src.y*100).toFixed(1)}cm)`);
+    lines.push(`  B at compass: ${fmtB(bmag)}`);
+  }
+  lines.push('');
+  lines.push(`B_earth: ${fmtB(S.B_earth)}`);
+  lines.push(`B_total: ${fmtB(mag)}`);
+  lines.push(`Needle:  ${fmtAngle(S.needleAngle)}`);
+  box.textContent=lines.join('\n');
+}
+
+// ═══════════════════════════════════════════════════════
+//  SOURCE HELPERS
+// ═══════════════════════════════════════════════════════
+function srcAtScreen(sx,sy) {
+  for (let i=S.sources.length-1;i>=0;i--) {
+    const src=S.sources[i];
+    if (Math.hypot(sx-w2sx(src.x),sy-w2sy(src.y))<22) return i;
+  }
+  return -1;
+}
+
+function makeSrc(wx,wy) {
+  const base={id:S.nextId++, x:wx, y:wy};
+  if (S.srcType==='wire') return {...base, type:'wire', I:S.wireI*S.wireDir};
+  if (S.srcType==='loop') return {...base, type:'loop', I:S.loopI*S.loopDir, N:S.loopN, R:S.loopR};
+  return {...base, type:'solenoid', I:S.solI*S.solDir, N:S.solN, R:S.solR, L:S.solL};
+}
+
+// ═══════════════════════════════════════════════════════
+//  CANVAS EVENTS
+// ═══════════════════════════════════════════════════════
+canvas.addEventListener('contextmenu',e=>e.preventDefault());
+
+canvas.addEventListener('mousedown',e=>{
+  const rect=canvas.getBoundingClientRect();
+  const sx=(e.clientX-rect.left)*(canvas.width/rect.width);
+  const sy=(e.clientY-rect.top)*(canvas.height/rect.height);
+  const wx=s2wx(sx), wy=s2wy(sy);
+
+  if (e.button===2) {
+    const idx=srcAtScreen(sx,sy);
+    if (idx>=0) { if(S.selectedId===S.sources[idx].id)S.selectedId=null; S.sources.splice(idx,1); }
+    return;
+  }
+  if (S.placing) {
+    S.sources.push(makeSrc(wx,wy));
+    S.placing=false;
+    canvas.className='';
+    document.getElementById('btn-place').textContent='⊕ Click canvas to place';
+    document.getElementById('btn-place').classList.remove('active-mode');
+    return;
+  }
+  const idx=srcAtScreen(sx,sy);
+  if (idx>=0) {
+    S.selectedId=S.sources[idx].id;
+    S.dragging={idx, ox:wx-S.sources[idx].x, oy:wy-S.sources[idx].y};
+    canvas.className='mode-dragging';
+    return;
+  }
+  S.selectedId=null;
+});
+
+canvas.addEventListener('mousemove',e=>{
+  const rect=canvas.getBoundingClientRect();
+  const sx=(e.clientX-rect.left)*(canvas.width/rect.width);
+  const sy=(e.clientY-rect.top)*(canvas.height/rect.height);
+  S.mouseXw=s2wx(sx); S.mouseYw=s2wy(sy);
+  document.getElementById('coord-bar').textContent=
+    'x: '+(S.mouseXw*100).toFixed(1)+' cm   y: '+(S.mouseYw*100).toFixed(1)+' cm';
+  if (S.dragging) {
+    const src=S.sources[S.dragging.idx];
+    if (src){ src.x=S.mouseXw-S.dragging.ox; src.y=S.mouseYw-S.dragging.oy; }
+  }
+});
+
+canvas.addEventListener('mouseup',()=>{ S.dragging=null; if(!S.placing)canvas.className=''; });
+canvas.addEventListener('mouseleave',()=>{ S.dragging=null; if(!S.placing)canvas.className=''; });
+
+canvas.addEventListener('touchstart',e=>{e.preventDefault();const t=e.touches[0];canvas.dispatchEvent(new MouseEvent('mousedown',{clientX:t.clientX,clientY:t.clientY,button:0}));},{passive:false});
+canvas.addEventListener('touchmove', e=>{e.preventDefault();const t=e.touches[0];canvas.dispatchEvent(new MouseEvent('mousemove',{clientX:t.clientX,clientY:t.clientY}));},{passive:false});
+canvas.addEventListener('touchend',  e=>{e.preventDefault();canvas.dispatchEvent(new MouseEvent('mouseup',{}));},{passive:false});
+
+// ═══════════════════════════════════════════════════════
+//  KEYBOARD
+// ═══════════════════════════════════════════════════════
+document.addEventListener('keydown',e=>{
+  if (document.activeElement.tagName==='INPUT') return;
+  if (e.key==='r'||e.key==='R'){S.sources=[];S.selectedId=null;S.placing=false;canvas.className='';document.getElementById('btn-place').textContent='⊕ Click canvas to place';document.getElementById('btn-place').classList.remove('active-mode');}
+  if (e.key==='Escape'){S.placing=false;S.selectedId=null;canvas.className='';document.getElementById('btn-place').classList.remove('active-mode');document.getElementById('btn-place').textContent='⊕ Click canvas to place';}
+  if ((e.key==='Delete'||e.key==='Backspace')&&S.selectedId!==null){S.sources=S.sources.filter(s=>s.id!==S.selectedId);S.selectedId=null;}
+});
+
+// ═══════════════════════════════════════════════════════
+//  PANEL WIRING
+// ═══════════════════════════════════════════════════════
+
+// Earth sliders
+function bindSlider(id,lblId,conv,fmt,cb){
+  const sl=document.getElementById(id),lb=document.getElementById(lblId);
+  lb.textContent=fmt(conv(parseFloat(sl.value)));
+  sl.addEventListener('input',()=>{const v=conv(parseFloat(sl.value));lb.textContent=fmt(v);cb(v);});
+}
+bindSlider('sl-be','lbl-be',v=>v*1e-6,v=>(v*1e6).toFixed(1)+' µT',v=>{S.B_earth=v;});
+bindSlider('sl-bedir','lbl-bedir',v=>v*Math.PI/180,v=>(v*180/Math.PI).toFixed(0)+'°',v=>{S.B_earth_dir=v;});
+
+// Source type tabs
+document.querySelectorAll('.type-btn').forEach(btn=>{
+  btn.addEventListener('click',()=>{
+    S.srcType=btn.dataset.type;
+    document.querySelectorAll('.type-btn').forEach(b=>b.classList.remove('active'));
+    btn.classList.add('active');
+    document.querySelectorAll('.src-param').forEach(p=>p.classList.remove('active'));
+    document.getElementById('sp-'+S.srcType).classList.add('active');
+  });
+});
+
+// Wire sliders & dir
+bindSlider('sl-wi','lbl-wi',v=>v,v=>v.toFixed(1),v=>{S.wireI=v;});
+document.querySelectorAll('#wd-out,#wd-in').forEach(b=>{
+  b.addEventListener('click',()=>{
+    S.wireDir=parseInt(b.dataset.dir);
+    document.querySelectorAll('#wd-out,#wd-in').forEach(x=>x.classList.remove('active'));
+    b.classList.add('active');
+  });
+});
+
+// Loop sliders & dir
+bindSlider('sl-li','lbl-li',v=>v,v=>v.toFixed(1),v=>{S.loopI=v;});
+bindSlider('sl-ln','lbl-ln',v=>v,v=>Math.round(v),v=>{S.loopN=Math.round(v);});
+bindSlider('sl-lr','lbl-lr',v=>v/100,v=>(v*100).toFixed(1),v=>{S.loopR=v;});
+document.querySelectorAll('#ld-fwd,#ld-rev').forEach(b=>{
+  b.addEventListener('click',()=>{
+    S.loopDir=parseInt(b.dataset.dir);
+    document.querySelectorAll('#ld-fwd,#ld-rev').forEach(x=>x.classList.remove('active'));
+    b.classList.add('active');
+  });
+});
+
+// Solenoid sliders & dir
+bindSlider('sl-si','lbl-si',v=>v,v=>v.toFixed(1),v=>{S.solI=v;});
+bindSlider('sl-sn','lbl-sn',v=>v,v=>Math.round(v),v=>{S.solN=Math.round(v);});
+bindSlider('sl-sr','lbl-sr',v=>v/100,v=>(v*100).toFixed(1),v=>{S.solR=v;});
+bindSlider('sl-sl','lbl-sl',v=>v/100,v=>Math.round(v*100),v=>{S.solL=v;});
+document.querySelectorAll('#sd-fwd,#sd-rev').forEach(b=>{
+  b.addEventListener('click',()=>{
+    S.solDir=parseInt(b.dataset.dir);
+    document.querySelectorAll('#sd-fwd,#sd-rev').forEach(x=>x.classList.remove('active'));
+    b.classList.add('active');
+  });
+});
+
+// Place button
+document.getElementById('btn-place').addEventListener('click',()=>{
+  S.placing=!S.placing;
+  canvas.className=S.placing?'mode-test':'';
+  const btn=document.getElementById('btn-place');
+  if (S.placing){btn.classList.add('active-mode');btn.textContent='↗ Click canvas to place…';}
+  else{btn.classList.remove('active-mode');btn.textContent='⊕ Click canvas to place';}
+});
+
+// Clear
+document.getElementById('btn-clearall').addEventListener('click',()=>{S.sources=[];S.selectedId=null;});
+
+// Display toggles
+document.getElementById('chk-srcvec').addEventListener('change',e=>{S.showSrcVec=e.target.checked;});
+document.getElementById('chk-earthvec').addEventListener('change',e=>{S.showEarthVec=e.target.checked;});
+document.getElementById('chk-fieldgrid').addEventListener('change',e=>{S.showFieldGrid=e.target.checked;});
+document.getElementById('chk-animate').addEventListener('change',e=>{S.animateNeedle=e.target.checked;});
+</script>
+</body>
+</html>
